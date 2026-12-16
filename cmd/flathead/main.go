@@ -14,7 +14,7 @@ import (
 	"flathead/internal/trailer"
 )
 
-const version = "0.1.0"
+var version = "0.1.0" // release version; may be overridden with -ldflags "-X main.version=..."
 
 func main() { os.Exit(realMain(os.Args)) }
 

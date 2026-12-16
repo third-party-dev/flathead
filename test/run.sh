@@ -25,7 +25,7 @@ newkernel=0; [ "$kmaj" -gt 6 ] || { [ "$kmaj" -eq 6 ] && [ "$kmin" -ge 3 ]; } &&
 t "verify"            "$FH" verify
 t "plain run (memfd)" bash -c "R() { '$FH' run --force \"\$@\"; }; R hello a b | grep -q 'args=a b' && R hello | grep -q 'exec=memfd'"
 t "magic is last 8 bytes" bash -c "[ \"\$(tail -c 8 '$FH')\" = FLATHEAD ]"
-t "stripped equals launcher" bash -c "'$FH' stripped '$W/s' && cmp -s '$W/s' build/$A/flathead-launcher"
+t "stripped equals launcher" bash -c "'$FH' stripped '$W/s' && cmp -s '$W/s' build/$A/flathead"
 
 # extract fallback (simulates seccomp / vm.memfd_noexec=2 without namespaces)
 t "extract fallback when memfd blocked" bash -c "FLATHEAD_TEST_NO_MEMFD=1 '$FH' run --force hello | grep -q 'exec=extract'"

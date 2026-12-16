@@ -14,7 +14,7 @@ mkdir -p "$out"
 LDF='-s -w -buildid='
 
 echo "== launcher ($goarch)"
-CGO_ENABLED=0 GOOS=linux GOARCH=$goarch "$GO" build -trimpath -ldflags "$LDF" -o "$out/flathead-launcher" ./cmd/flathead
+CGO_ENABLED=0 GOOS=linux GOARCH=$goarch "$GO" build -trimpath -ldflags "$LDF" -o "$out/flathead" ./cmd/flathead
 
 echo "== import"
 import/fetch.sh
@@ -25,19 +25,19 @@ check_elf() {
   case $info in *"Machine:"*"$machine"*) ;; *) echo "$1: wrong machine, want $machine" >&2; exit 1;; esac
 }
 echo "== check ELFs"
-for f in "import/busybox-$iarch" "import/curl-$iarch" "$out/flathead-launcher"; do check_elf "$f"; done
+for f in "import/busybox-$iarch" "import/curl-$iarch" "$out/flathead"; do check_elf "$f"; done
 
 # Embed with the host-arch launcher's own `embed` (same code users run); the
 # target launcher supplies the bytes via -b. The trailer format is arch neutral.
 case $(uname -m) in x86_64) hostgo=amd64;; aarch64) hostgo=arm64;; *) hostgo=$goarch;; esac
 if [ "$hostgo" = "$goarch" ]; then
-  emb=$out/flathead-launcher
+  emb=$out/flathead
 else
-  emb=build/$hostgo/flathead-launcher
+  emb=build/$hostgo/flathead
   [ -x "$emb" ] || CGO_ENABLED=0 GOOS=linux GOARCH=$hostgo "$GO" build -trimpath -ldflags "$LDF" -o "$emb" ./cmd/flathead
 fi
 art=$out/flathead-$goarch
-cp "$out/flathead-launcher" "$art"
+cp "$out/flathead" "$art"
 # embed -b ART rewrites ART atomically (temp file + rename) when -o is absent.
 add() { "$emb" embed -b "$art" "$@"; }
 

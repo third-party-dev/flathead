@@ -64,6 +64,9 @@ func subcommand(a *trailer.Archive, self string, args []string) int {
 	}
 	cmd, rest := args[0], args[1:]
 	switch cmd {
+	case "-V", "--version":
+		fmt.Println("flathead", version)
+		return 0
 	case "help", "-h", "--help":
 		return cmdHelp(a)
 	case "list":
@@ -114,13 +117,15 @@ usage: flathead COMMAND [args]
   verify                        check every entry hash
   busybox [applet [args]]       list applets, or run one
   embed [-t type] [-m mode] [-b BASE] [-o OUT] NAME FILE
+                                (FILE '-' reads stdin)
                                 add or replace an entry
   execute NAME [args]           exec an embedded binary
   run [--dry-run] [--check-only] [--force] NAME [args]
                                 run an embedded script (preflight, supervised)
-  extract [-f] NAME DEST        write an entry to DEST
+  extract [-f] NAME DEST        write an entry to DEST ('-' = stdout)
   stripped [-f] DEST            write the launcher without its trailer
   preflight [--force]           run the baseline checks only
+  --version, -V                 print the version
 
 Invoked under another name (symlink), flathead runs the embedded entry or
 busybox applet of that name.
@@ -201,7 +206,7 @@ func cmdExtract(a *trailer.Archive, args []string) int {
 	fs := newFlags("extract")
 	force := fs.Bool("f", false, "overwrite")
 	if fs.Parse(args) != nil || fs.NArg() != 2 {
-		errf("usage: flathead extract [-f] NAME DEST")
+		errf("usage: flathead extract [-f] NAME DEST   (DEST '-' writes to stdout)")
 		return 2
 	}
 	e, data, err := a.ReadName(fs.Arg(0))
@@ -211,7 +216,10 @@ func cmdExtract(a *trailer.Archive, args []string) int {
 	}
 	dest := fs.Arg(1)
 	if dest == "-" {
-		os.Stdout.Write(data)
+		if _, err := os.Stdout.Write(data); err != nil {
+			errf("extract: %v", err)
+			return 1
+		}
 		return 0
 	}
 	if st, err := os.Stat(dest); err == nil && st.IsDir() {
@@ -282,7 +290,13 @@ func cmdEmbed(a *trailer.Archive, self string, args []string) int {
 		errf("%v", err)
 		return 2
 	}
-	data, err := os.ReadFile(file)
+	var data []byte
+	var err error
+	if file == "-" {
+		data, err = io.ReadAll(os.Stdin)
+	} else {
+		data, err = os.ReadFile(file)
+	}
 	if err != nil {
 		errf("%v", err)
 		return 1
