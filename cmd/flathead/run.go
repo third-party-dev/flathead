@@ -14,7 +14,7 @@ import (
 	"flathead/internal/trailer"
 )
 
-type runOpts struct{ dryRun, checkOnly, force bool }
+type runOpts struct{ dryRun, checkOnly, force, verbose bool }
 
 func newSelfCmd(self string, args ...string) *exec.Cmd {
 	cmd := exec.Command(self)
@@ -28,8 +28,10 @@ func cmdRun(a *trailer.Archive, self string, args []string) int {
 	fs.BoolVar(&o.dryRun, "dry-run", false, "set FLATHEAD_DRY_RUN=1")
 	fs.BoolVar(&o.checkOnly, "check-only", false, "stop after preflight")
 	fs.BoolVar(&o.force, "force", false, "downgrade non-critical FAILs")
+	fs.BoolVar(&o.verbose, "v", false, "print the preflight report (also FLATHEAD_VERBOSE=1)")
+	fs.BoolVar(&o.verbose, "verbose", false, "same as -v")
 	if fs.Parse(args) != nil || fs.NArg() < 1 {
-		errf("usage: flathead run [--dry-run] [--check-only] [--force] NAME [args]")
+		errf("usage: flathead run [-v] [--dry-run] [--check-only] [--force] NAME [args]")
 		return 2
 	}
 	return runScript(a, self, fs.Arg(0), fs.Args()[1:], o)
@@ -59,7 +61,10 @@ func runScript(a *trailer.Archive, self, name string, args []string, o runOpts) 
 	fexec.ReapStale()
 
 	rep := preflight.Run(preflightOptions(a, self, decl, o.force))
-	printReport(rep, caWarning(readMeta(a)))
+	// Quiet by default; always show the report when preflight fails.
+	if o.verbose || os.Getenv("FLATHEAD_VERBOSE") != "" || o.checkOnly || rep.Failed() {
+		printReport(rep, caWarning(readMeta(a)))
+	}
 	if rep.Failed() {
 		errf("preflight failed; nothing was changed")
 		return 2
