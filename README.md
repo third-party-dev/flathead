@@ -20,11 +20,12 @@ flathead --version
   list                          show embedded entries
   verify                        check every entry hash
   busybox [applet [args]]       list applets, or run one
-  embed [-t type] [-m mode] [-b BASE] [-o OUT] NAME FILE
+  embed [-t type] [-m mode] [-l LICENSE] [-b BASE] [-o OUT] NAME FILE
                                 add or replace an entry (FILE '-' reads stdin)
   execute NAME [args]           exec an embedded binary
   run [--dry-run] [--check-only] [--force] NAME [args]
                                 run an embedded script (preflight, supervised)
+  license NAME                  print the license stored with an entry
   extract [-f] NAME DEST        write an entry to DEST ('-' = stdout)
   stripped [-f] DEST            write the launcher without its trailer
   preflight [--force]           run the baseline checks only
@@ -72,6 +73,9 @@ Add and read entries (the file is rewritten atomically, never edited in place):
 ./flathead embed -t data -m 0600 token ./token
 printf 'hello\n' | ./flathead embed note -      # read from stdin
 ./flathead embed -o flathead-new setup ./setup.sh   # write elsewhere
+
+./flathead embed -l ./LICENSE tool ./tool       # also store its license
+./flathead license tool                         # print it to stdout
 
 ./flathead extract setup ./setup.sh             # refuses to overwrite
 ./flathead extract -f setup ./setup.sh
@@ -123,6 +127,36 @@ flathead-ARCH   (one file)
 └─────────────────────────────────────────────┘
 ```
 
+A license is stored as an ordinary `data` entry named `NAME.license` (so the
+trailer format is unchanged); `flathead license NAME` prints it.
+
+Builds attach the licenses of the bundled third-party software this way:
+`flathead license busybox` (GPLv2, from the BusyBox release tarball) and
+`flathead license curl` (curl plus the libraries statically linked into it, from
+static-curl's `licenses/` directory). They are pinned in `import/SOURCES` like
+the binaries.
+
+To display the bundled license data explicitly:
+
+```sh
+./flathead license busybox          # BusyBox GPLv2 text, source locations, musl notice
+./flathead license curl             # curl and library licenses, source locations, musl notice
+./flathead license busybox | less   # page it, or redirect: > busybox-license.txt
+./flathead license curl > curl-license.txt
+```
+
+These print to stdout and nothing else. `flathead list` shows the underlying
+`busybox.license` and `curl.license` entries, and `./flathead extract busybox.license -`
+prints the same bytes.
+
+**Licensing is your responsibility.** If you distribute a flathead file, or any
+binary embedded in it, you are responsible for providing whatever licenses,
+notices and source code the law and the licenses of the embedded software
+require. The license text and notices that the official build attaches to
+`busybox` and `curl` are a convenience, not legal advice, and they do not
+cover anything you embed yourself. Use `-l` to attach the license of your own
+entries, and check the terms of every binary you add.
+
 Entry types are `binary`, `script`, `data` and `busybox` (always named
 `busybox`, at most one). Nothing is compressed, so binaries can run straight
 from memory (`memfd_create` + `execveat`). If that is blocked, flathead extracts
@@ -149,8 +183,14 @@ Needs Go, `make`, `curl` or `wget`, `tar` and `readelf`.
 make test          # go vet and unit tests
 make all           # build/amd64/flathead-amd64 and build/arm64/flathead-arm64
 make integration   # integration tests that match this host (others are SKIP)
+make container     # the same as test + all, inside a container (podman or docker)
 make update-curl VERSION=8.25.0   # print new SOURCES lines for review
 ```
+
+`make container` (`container-build.sh`) needs only podman or docker. It builds
+an image from `Containerfile.build` (Go 1.24 on Alpine plus the tools above),
+bind-mounts the tree and runs `make test all`; pass other make targets as
+arguments, or set `ENGINE=docker`. Output lands in `build/` owned by you.
 
 `make` downloads the payloads pinned in `import/SOURCES` and fails on a hash
 mismatch. The downloaded binaries are not committed. Each build writes the

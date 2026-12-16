@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -83,6 +84,8 @@ func subcommand(a *trailer.Archive, self string, args []string) int {
 		return cmdRun(a, self, rest)
 	case "extract":
 		return cmdExtract(a, rest)
+	case "license":
+		return cmdLicense(a, rest)
 	case "stripped":
 		return cmdStripped(a, rest)
 	case "preflight":
@@ -116,12 +119,13 @@ usage: flathead COMMAND [args]
   list                          show embedded entries
   verify                        check every entry hash
   busybox [applet [args]]       list applets, or run one
-  embed [-t type] [-m mode] [-b BASE] [-o OUT] NAME FILE
+  embed [-t type] [-m mode] [-l LICENSE] [-b BASE] [-o OUT] NAME FILE
                                 (FILE '-' reads stdin)
                                 add or replace an entry
   execute NAME [args]           exec an embedded binary
   run [--dry-run] [--check-only] [--force] NAME [args]
                                 run an embedded script (preflight, supervised)
+  license NAME                  print the license stored with an entry
   extract [-f] NAME DEST        write an entry to DEST ('-' = stdout)
   stripped [-f] DEST            write the launcher without its trailer
   preflight [--force]           run the baseline checks only
@@ -271,6 +275,7 @@ func cmdEmbed(a *trailer.Archive, self string, args []string) int {
 	typ := fs.String("t", "", "type: binary|script|data|busybox (default: detect)")
 	mode := fs.String("m", "", "octal permission bits")
 	out := fs.String("o", "", "write to OUT instead of replacing this file")
+	licFile := fs.String("l", "", "license file to store with the entry (printed by 'flathead license NAME')")
 	base := fs.String("b", "", "take launcher and entries from BASE (and replace it unless -o)")
 	if fs.Parse(args) != nil || fs.NArg() != 2 {
 		errf("usage: flathead embed [-t type] [-m mode] [-o OUT] NAME FILE")
@@ -337,6 +342,32 @@ func cmdEmbed(a *trailer.Archive, self string, args []string) int {
 	}
 	if !replaced {
 		items = append(items, trailer.Item{Name: name, Type: t, Mode: m, Data: data})
+	}
+	if *licFile != "" {
+		if *licFile == "-" && file == "-" {
+			errf("-l - and FILE - cannot both read stdin")
+			return 2
+		}
+		lic, err := os.ReadFile(*licFile)
+		if err != nil {
+			errf("%v", err)
+			return 1
+		}
+		ln := licenseEntry(name)
+		if err := trailer.ValidName(ln); err != nil {
+			errf("%v", err)
+			return 2
+		}
+		li := trailer.Item{Name: ln, Type: trailer.TypeData, Mode: 0644, Data: lic}
+		found := false
+		for i := range items {
+			if items[i].Name == ln {
+				items[i], found = li, true
+			}
+		}
+		if !found {
+			items = append(items, li)
+		}
 	}
 	if err := trailer.ValidateEntries(entriesOf(items)); err != nil {
 		errf("%v", err)
@@ -447,6 +478,35 @@ func cmdPreflight(a *trailer.Archive, self string, args []string) int {
 	printReport(rep, caWarning(readMeta(a)))
 	if rep.Failed() {
 		return 2
+	}
+	return 0
+}
+
+// licenseEntry is the name of the data entry holding NAME's license text.
+// It is an ordinary entry, so the v1 trailer format is unchanged.
+func licenseEntry(name string) string { return name + ".license" }
+
+func cmdLicense(a *trailer.Archive, args []string) int {
+	if len(args) != 1 {
+		errf("usage: flathead license NAME")
+		return 2
+	}
+	if _, ok := a.Lookup(args[0]); !ok {
+		errf("%s: not found", args[0])
+		return 127
+	}
+	_, data, err := a.ReadName(licenseEntry(args[0]))
+	if err != nil {
+		if errors.Is(err, trailer.ErrNotFound) {
+			errf("%s: no license embedded", args[0])
+		} else {
+			errf("%v", err)
+		}
+		return 1
+	}
+	if _, err := os.Stdout.Write(data); err != nil {
+		errf("license: %v", err)
+		return 1
 	}
 	return 0
 }

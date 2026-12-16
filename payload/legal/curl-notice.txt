@@ -1,0 +1,57 @@
+
+================================================================================
+Additional notices for the "curl" entry
+(added by the flathead build; not part of the license texts above)
+================================================================================
+
+What this entry is
+  The "curl" entry is the unmodified statically linked curl @CURL_VER@ build for
+  Linux/@ARCH@ (musl) published by the static-curl project,
+  https://github.com/stunnel/static-curl (release @CURL_VER@), checked against
+  the SHA-256 recorded in flathead's import/SOURCES. flathead does not modify
+  it or link it into its own code. It is stored as a separate file in the
+  payload and is run as a separate program.
+
+Components
+  The binary statically contains curl/libcurl and the libraries named in the
+  license texts above (OpenSSL, zlib-ng, brotli, zstd, c-ares, libidn2,
+  libunistring, libpsl, libssh2, nghttp2, ngtcp2 and nghttp3), plus the musl C
+  library. The versions are listed in the static-curl release notes for
+  release @CURL_VER@.
+
+Source code and build scripts
+  curl @CURL_VER@:         https://curl.se/download/curl-@CURL_VER@.tar.xz
+  Build scripts, pinned    https://github.com/stunnel/static-curl
+  versions of every        (release @CURL_VER@)
+  bundled library:
+  The upstream source of each library is available from that library's own
+  project. libidn2 and libunistring are GNU projects distributed under GNU
+  GPL/LGPL terms; the GNU GPL text supplied for them by the static-curl
+  packagers appears above.
+
+Replacing curl (and relinking)
+  The "curl" entry is an ordinary entry that can be replaced by a build of your
+  own, for example one made with the static-curl build scripts above, with no
+  other change to this file:
+
+    flathead embed -o NEWFILE curl ./your-curl
+
+CA certificate bundle
+  The separate "cacert.pem" entry is the CA certificate list extracted from
+  Mozilla's certificate store and published by the curl project at
+  https://curl.se/ca/cacert.pem. It is licensed under the Mozilla Public
+  License 2.0 (the "ca-bundle" text above). Its source is the file itself.
+
+Statically linked C library: musl
+  The musl-built curl includes the musl C library, which is licensed under the
+  MIT license. musl's license and copyright notice follow.
+
+--------------------------------------------------------------------------------
+musl @MUSL_VER@ (COPYRIGHT file)
+--------------------------------------------------------------------------------
+
+@MUSL_COPYRIGHT@
+
+--------------------------------------------------------------------------------
+No warranty; this text is information supplied with the software and is not
+legal advice.

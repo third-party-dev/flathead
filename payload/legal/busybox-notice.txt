@@ -1,0 +1,46 @@
+
+================================================================================
+Additional notices for the "busybox" entry
+(added by the flathead build; not part of BusyBox's own LICENSE text above)
+================================================================================
+
+What this entry is
+  The "busybox" entry is the unmodified, statically linked executable from the
+  Alpine Linux package busybox-static @BB_PKG@ (architecture @ARCH@), downloaded
+  from https://dl-cdn.alpinelinux.org/alpine/latest-stable/main/@ARCH@/ and
+  checked against the SHA-256 recorded in flathead's import/SOURCES. flathead
+  does not modify it or link it into its own code. It is stored as a separate
+  file in the payload and is run as a separate program.
+
+Corresponding source code
+  BusyBox is licensed under version 2 of the GNU General Public License (see
+  above). The corresponding source code for the BusyBox @BB_VER@ in this file
+  is available from:
+
+    Upstream release:       https://busybox.net/downloads/busybox-@BB_VER@.tar.bz2
+    Alpine build recipe     https://gitlab.alpinelinux.org/alpine/aports
+    and patches:            (directory main/busybox, package version @BB_PKG@)
+
+  The upstream release is the same archive the LICENSE text above was taken
+  from. The binary was built by Alpine Linux from that source plus Alpine's
+  patches and configuration.
+
+Replacing BusyBox
+  The "busybox" entry is an ordinary entry. You may replace it with a build of
+  your own, for example one made from the source above:
+
+    flathead embed -o NEWFILE busybox ./your-busybox
+
+Statically linked C library: musl
+  The Alpine busybox-static binary includes the musl C library, which is
+  licensed under the MIT license. musl's license and copyright notice follow.
+
+--------------------------------------------------------------------------------
+musl @MUSL_VER@ (COPYRIGHT file)
+--------------------------------------------------------------------------------
+
+@MUSL_COPYRIGHT@
+
+--------------------------------------------------------------------------------
+No warranty; this text is information supplied with the software and is not
+legal advice.

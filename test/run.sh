@@ -53,6 +53,7 @@ out=$("$W/nosuchtool-symlink" 2>&1); ln -s "$FH" "$W/nosuch"; "$W/nosuch" >/dev/
 t "entry beats applet" bash -c "'$FH' embed -o '$W/f-ls' ls test/scripts/hello-ls.sh && ln -sf '$W/f-ls' '$W/ls' && '$W/ls' | grep -q embedded-ls"
 # embed atomicity / replace
 t "embed replace keeps one entry" bash -c "'$FH' embed -o '$W/flathead-e1' x /etc/hostname && '$W/flathead-e1' embed x /etc/os-release && [ \$('$W/flathead-e1' list | grep -c '^x ') = 1 ]"
+t "embed -l stores license; license prints it" bash -c "printf 'LIC-TEXT\\n' > '$W/lic' && '$FH' embed -l '$W/lic' -o '$W/flathead-lic' x /etc/hostname && [ \"\$('$W/flathead-lic' license x)\" = LIC-TEXT ] && ! '$W/flathead-lic' license hello 2>/dev/null && '$W/flathead-lic' embed x /etc/os-release && [ \"\$('$W/flathead-lic' license x)\" = LIC-TEXT ]"
 t "extract refuses overwrite w/o -f" bash -c "'$FH' extract hello '$W/xx' && ! '$FH' extract hello '$W/xx' && '$FH' extract -f hello '$W/xx'"
 t "extract does not follow symlink" bash -c "ln -s /nonexistent/dir/target '$W/lnk' && ! '$FH' extract -f hello '$W/lnk/x'; ln -sf '$W/victim' '$W/lnk2'; : > '$W/victim'; '$FH' extract -f hello '$W/lnk2'; [ ! -s '$W/victim' ]"
 # higher trailer version refused
