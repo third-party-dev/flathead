@@ -9,6 +9,4 @@ busybox-aarch64  apk  bin/busybox.static  1.38.0-r9  2026-12-16  f8bb13c6250b78d
 curl-x86_64      txz  curl                8.24.0     2026-12-16  baedef270fcafd7aa5cbf45a53848ac50d8ad26478a205bc1eb5c0c79155b7a6  https://github.com/stunnel/static-curl/releases/download/8.24.0/curl-linux-x86_64-musl-8.24.0.tar.xz
 curl-aarch64     txz  curl                8.24.0     2026-12-16  1ff775b469c890c308c60aa00ce4f1cd418540087ec505ddf3b918515b9c1fe0  https://github.com/stunnel/static-curl/releases/download/8.24.0/curl-linux-aarch64-musl-8.24.0.tar.xz
 cacert.pem       raw  -                   2026-12-03 2026-12-03  e356a5219f234da64b8589947e3a6f1ed9fc0906358c8d354d804bf3c0ff2f12  https://curl.se/ca/cacert.pem
-busybox-LICENSE  tbz  busybox-1.38.0/LICENSE  1.38.0  2026-12-16  34f9ea6ff8636f2c9241153b9114eefa9e65674a45318ae1ef95bb5f31c53bb2  https://busybox.net/downloads/busybox-1.38.0.tar.bz2
 curl-licenses    txzdir  curl-x86_64/licenses  8.24.0  2026-12-16  093f9ec0a92d82999f72a2d5cd3f233bb9ab24d22ef5e161e7fcc4d4c7f92656  https://github.com/stunnel/static-curl/releases/download/8.24.0/curl-linux-x86_64-dev-8.24.0.tar.xz
-musl-COPYRIGHT   tgz  musl-1.2.6/COPYRIGHT  1.2.6  2026-12-16  d585fd3b613c66151fc3249e8ed44f77020cb5e6c1e635a616d3f9f82460512a  https://musl.libc.org/releases/musl-1.2.6.tar.gz

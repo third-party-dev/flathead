@@ -45,16 +45,17 @@ echo "== embed"
 # License text of an entry = upstream license file(s) + our notice (payload/legal/)
 # with versions filled in from import/SOURCES. This is the only place legal
 # information is kept: `flathead license NAME` prints it.
-ver() { awk -v n="$1" '$1==n{print $4}' import/SOURCES; }
+(cd payload/legal && sha256sum -c --quiet SHA256SUMS)
+ver() { awk -v n="$1" '$1==n{print $4}' import/SOURCES payload/legal/SOURCES; }
 compose() { # OUTFILE LICENSE-FILE NOTICE-TEMPLATE
   { cat "$2"
     sed -e "s/@ARCH@/$iarch/g" \
         -e "s/@BB_PKG@/$(ver "busybox-$iarch")/g" -e "s/@BB_VER@/$(ver busybox-LICENSE)/g" \
         -e "s/@CURL_VER@/$(ver "curl-$iarch")/g" -e "s/@MUSL_VER@/$(ver musl-COPYRIGHT)/g" "$3" |
-      awk -v f=import/musl-COPYRIGHT '/^@MUSL_COPYRIGHT@$/ { while ((getline l < f) > 0) print l; close(f); next } { print }'
+      awk -v f=payload/legal/musl-COPYRIGHT '/^@MUSL_COPYRIGHT@$/ { while ((getline l < f) > 0) print l; close(f); next } { print }'
   } > "$1"
 }
-compose "$out/busybox.license" import/busybox-LICENSE payload/legal/busybox-notice.txt
+compose "$out/busybox.license" payload/legal/busybox-LICENSE payload/legal/busybox-notice.txt
 compose "$out/curl.license" import/curl-licenses payload/legal/curl-notice.txt
 add -l "$out/busybox.license" busybox "import/busybox-$iarch"
 add -l "$out/curl.license" curl "import/curl-$iarch"

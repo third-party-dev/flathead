@@ -6,7 +6,7 @@ set -eu
 cd "$(dirname "$0")"
 want="$*"
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
-fetch() { if command -v curl >/dev/null; then curl -fsSL -o "$2" "$1"; else wget -q -O "$2" "$1"; fi; }
+fetch() { if command -v curl >/dev/null; then curl -fsSL --connect-timeout 20 --retry 3 -o "$2" "$1"; else wget -q -T 20 -t 3 -O "$2" "$1"; fi; }
 grep -v '^#' SOURCES | grep -v '^[[:space:]]*$' | while read -r out kind member ver date sha url; do
   if [ -n "$want" ]; then case " $want " in *" $out "*) ;; *) continue;; esac; fi
   [ -s "$out" ] && { echo "have  $out"; continue; }

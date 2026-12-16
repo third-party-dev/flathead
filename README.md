@@ -133,8 +133,10 @@ trailer format is unchanged); `flathead license NAME` prints it.
 Builds attach the licenses of the bundled third-party software this way:
 `flathead license busybox` (GPLv2, from the BusyBox release tarball) and
 `flathead license curl` (curl plus the libraries statically linked into it, from
-static-curl's `licenses/` directory). They are pinned in `import/SOURCES` like
-the binaries.
+static-curl's `licenses/` directory). curl's texts are pinned in
+`import/SOURCES` like the binaries; the small BusyBox and musl texts are committed in
+`payload/legal/` (with their origin in `payload/legal/SOURCES`), together with the
+notice templates.
 
 To display the bundled license data explicitly:
 
