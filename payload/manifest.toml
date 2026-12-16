@@ -1,0 +1,19 @@
+# What build.sh embeds, in this order. NAME = import-file (per-arch files use
+# the ARCH suffix automatically: busybox-x86_64 / busybox-aarch64).
+[busybox]
+name = "busybox"
+type = "busybox"
+import = "busybox-ARCH"
+
+[curl]
+name = "curl"
+type = "binary"
+import = "curl-ARCH"
+
+[cacert]
+name = "cacert.pem"
+type = "data"
+import = "cacert.pem"
+
+# Everything in payload/scripts/ is embedded as a script entry named by its
+# file name without the .sh suffix; payload/data/* as data entries.

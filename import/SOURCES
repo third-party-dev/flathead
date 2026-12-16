@@ -1,0 +1,10 @@
+# Pinned third-party payloads. Fields (whitespace separated):
+#   OUTFILE  KIND  MEMBER  VERSION  DATE  SHA256-of-download  URL
+# KIND: apk (tar.gz member), txz (tar.xz member), raw (file as downloaded).
+# Only the SHA-256 of the download is verified (Alpine package signatures are not).
+# Update with: make update-curl VERSION=x.y.z   (prints new hashes for review)
+busybox-x86_64   apk  bin/busybox.static  1.38.0-r9  2026-12-16  d11bf455edf2e6b3c1f1ecfa8dd7472568f67fe878bd3b396428a0d1b6523af8  https://dl-cdn.alpinelinux.org/alpine/latest-stable/main/x86_64/busybox-static-1.38.0-r9.apk
+busybox-aarch64  apk  bin/busybox.static  1.38.0-r9  2026-12-16  f8bb13c6250b78d96be79ec5447fda1ef732513ea6ff6ce1a4a2d0938372e8bc  https://dl-cdn.alpinelinux.org/alpine/latest-stable/main/aarch64/busybox-static-1.38.0-r9.apk
+curl-x86_64      txz  curl                8.24.0     2026-12-16  baedef270fcafd7aa5cbf45a53848ac50d8ad26478a205bc1eb5c0c79155b7a6  https://github.com/stunnel/static-curl/releases/download/8.24.0/curl-linux-x86_64-musl-8.24.0.tar.xz
+curl-aarch64     txz  curl                8.24.0     2026-12-16  1ff775b469c890c308c60aa00ce4f1cd418540087ec505ddf3b918515b9c1fe0  https://github.com/stunnel/static-curl/releases/download/8.24.0/curl-linux-aarch64-musl-8.24.0.tar.xz
+cacert.pem       raw  -                   2026-12-03 2026-12-03  e356a5219f234da64b8589947e3a6f1ed9fc0906358c8d354d804bf3c0ff2f12  https://curl.se/ca/cacert.pem
