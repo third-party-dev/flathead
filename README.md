@@ -5,6 +5,8 @@ data. A flathead file holds your payload; started under another name (a
 symlink) it runs the embedded entry of that name, else an applet of the
 embedded busybox, else exits 127.
 
+![example](./assets/flathead.png)
+
 Current version: see `FH_VERSION` in `posix/flathead.sh` (`flathead --version`).
 
 ## Variants
@@ -152,6 +154,39 @@ bump-version.sh     sets the version in all three places
 
 The earlier Go launcher was retired; it is in git history (`b2126ea` and
 before), and `docs/plans/` still describes its design.
+
+## Demo
+
+![flathead demo](demo/flathead.gif)
+
+`demo/flathead.gif` (animated) and `demo/flathead.png` (the whole session on
+one image) are rendered from `demo/flathead.cast`, an
+[asciinema](https://asciinema.org/) recording of about a minute: the variants, `embed`/`list`/`extract`, running entries and
+busybox applets by symlink name, the full variant running with nothing but the
+file in an empty root filesystem, and finally flathead copying itself over ssh
+to a bare Alpine host without curl and running its embedded demo script there
+(`flathead run deploy HOST -- run demo`).
+
+```sh
+asciinema play demo/flathead.cast
+```
+
+To re-record it (needs `./build.sh` done, podman, ssh, asciinema and network
+access; the "VPS" is a throwaway Alpine container with sshd):
+
+```sh
+demo/record.sh                  # writes demo/flathead.cast
+```
+
+The commands in `demo/narrate.sh` are really executed; only the typing is
+simulated.
+
+The GIF and PNG are made from the cast by `demo/render.py` (Python with Pillow
+and DejaVu Sans Mono; no asciinema tools needed):
+
+```sh
+python3 demo/render.py          # demo/flathead.cast -> flathead.gif, flathead.png
+```
 
 ## Licensing
 
