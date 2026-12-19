@@ -11,6 +11,10 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    # Creating a release needs write access to repository contents. (The
+    # workflow default above stays read-only.)
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
 
