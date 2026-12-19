@@ -1,6 +1,0 @@
-# Build environment for flathead: Go plus the tools build.sh needs.
-# Used by container-build.sh; the source tree is bind-mounted at /src.
-FROM docker.io/library/golang:1.24-alpine
-RUN apk add --no-cache make binutils curl tar xz coreutils bash
-ENV GOCACHE=/tmp/gocache GOFLAGS=-buildvcs=false HOME=/tmp
-WORKDIR /src

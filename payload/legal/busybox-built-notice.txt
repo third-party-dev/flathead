@@ -1,0 +1,53 @@
+================================================================================
+Additional notices for the "busybox" entry
+(added by the flathead build; not part of BusyBox's own LICENSE text above)
+================================================================================
+
+What this entry is
+  The "busybox" entry is a statically linked BusyBox @BB_VER@ executable
+  (architecture @ARCH@, "@VARIANT@" configuration) that was built from the
+  unmodified upstream source by flathead's build (the busybox/ directory of the
+  flathead source: Containerfile, build scripts and the BusyBox configuration
+  that was used). flathead does not modify BusyBox or link it into its own
+  code. It is stored as a separate file in the payload and is run as a
+  separate program.
+
+  Configuration: busybox/@CONFIG@ of the flathead source, applied on top of
+  BusyBox's "@BASECONFIG@". The configuration that was actually used by the
+  compiler is also what `busybox --list` reflects (the applets built in).
+
+Corresponding source code
+  BusyBox is licensed under version 2 of the GNU General Public License (see
+  above). The corresponding source code for the BusyBox in this file is:
+
+    Upstream release:   https://busybox.net/downloads/busybox-@BB_VER@.tar.bz2
+                        (SHA-256 @BB_SHA@)
+    Build recipe:       the busybox/ directory of the flathead source that
+                        produced this file (flathead @FH_VERSION@)
+
+  The upstream release is the same archive the LICENSE text above was taken
+  from. No patches are applied.
+
+Replacing BusyBox
+  The "busybox" entry is an ordinary entry. You may replace it with a build of
+  your own, for example one made from the source above:
+
+    flathead embed -l ./license-file -o NEWFILE busybox ./your-busybox
+
+  (Use -l to store the license of whatever you embed.)
+
+Statically linked C library: musl
+  The binary includes the musl C library (as bundled with the zig compiler
+  that built it), which is licensed under the MIT license. The COPYRIGHT file
+  of musl @MUSL_VER@ follows; the version bundled with the compiler may be a
+  different release, under the same license terms.
+
+--------------------------------------------------------------------------------
+musl @MUSL_VER@ (COPYRIGHT file)
+--------------------------------------------------------------------------------
+
+@MUSL_COPYRIGHT@
+
+--------------------------------------------------------------------------------
+No warranty; this text is information supplied with the software and is not
+legal advice.

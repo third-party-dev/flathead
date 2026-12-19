@@ -26,16 +26,30 @@
 # process substitution, no exec -a.
 
 set -f
-FH_VERSION=0.1.0
+# The ELF stub (if any) tells us the real file and the name it was started as.
+FH_SELF_ENV=${FLATHEAD_SELF:-}; FH_ARGV0_ENV=${FLATHEAD_ARGV0:-}
+unset FLATHEAD_SELF FLATHEAD_ARGV0
+FH_VERSION=0.4.0
 FH_NAME=flathead
 
 errf() { printf 'flathead: %s\n' "$*" >&2; }
 
+NL=$(printf '\n_'); NL=${NL%_}
+
+# fh_dirname PATH: DN = dirname (no external tool).
+fh_dirname() {
+	case $1 in
+	*/*) DN=${1%/*}; if [ -z "$DN" ]; then DN=/; fi ;;
+	*) DN=. ;;
+	esac
+}
+
 # ---------------------------------------------------------------- cleanup --
 
-TMPF=; TMPIN=; RD=; RD_OWNED=
+TMPF=; TMPIN=; RD=; RD_OWNED=; FH_AS=
 
 fh_cleanup() {
+	trap '' HUP INT TERM        # a second signal must not abort the cleanup
 	if [ -n "$TMPF" ]; then rm -f "$TMPF"; fi
 	if [ -n "$TMPIN" ]; then rm -f "$TMPIN"; fi
 	if [ -n "$RD" ] && [ -n "$RD_OWNED" ]; then rm -rf "$RD"; fi
@@ -48,7 +62,7 @@ fh_readlink() {
 	if command -v readlink >/dev/null 2>&1; then
 		readlink "$1"
 	else
-		ls -ld "$1" | sed 's/.* -> //'
+		rl_o=$(ls -ld "$1"); printf '%s\n' "${rl_o#* -> }"
 	fi
 }
 
@@ -69,6 +83,7 @@ fh_which() {
 # Sets SELF to the absolute path of the file that holds our payload: $0 with
 # PATH lookup if needed, made absolute, symlinks followed.
 fh_resolve_self() {
+	if [ -n "$FH_SELF_ENV" ]; then SELF=$FH_SELF_ENV; return 0; fi
 	rs_p=$0
 	case $rs_p in
 	*/*) ;;
@@ -101,11 +116,12 @@ fh_open() {
 		LLEN=$3; NIDX=$4; HAS=1
 		case $LLEN$NIDX in ''|*[!0-9]*) errf "$F: corrupt footer"; return 1 ;; esac
 		if [ "$NIDX" -gt 0 ]; then
-			IDX=$(tail -n $((NIDX + 1)) "$F" | head -n "$NIDX")
+			IDX=$(tail -n $((NIDX + 1)) "$F")
+			IDX=${IDX%"$NL"*}          # drop the footer line
 		fi ;;
 	"FLATHEAD-SH "*)
 		errf "$F: trailer version is newer than this launcher supports"; return 1 ;;
-	*)	LLEN=$(( $(wc -c < "$F") )) ;;
+	*)	op_ck=$(cksum < "$F"); set -- $op_ck; LLEN=$2 ;;
 	esac
 	return 0
 }
@@ -148,11 +164,11 @@ fh_blocks() { BLK_N=$((($1 + 511) / 512)); }
 # stdin -> sha256 hex, or "-" if the host has no sha256 tool.
 fh_sha() {
 	if command -v sha256sum >/dev/null 2>&1; then
-		sha256sum | cut -d' ' -f1
+		sha256sum | { read -r sa_h sa_r; echo "$sa_h"; }
 	elif command -v shasum >/dev/null 2>&1; then
-		shasum -a 256 | cut -d' ' -f1
+		shasum -a 256 | { read -r sa_h sa_r; echo "$sa_h"; }
 	elif command -v openssl >/dev/null 2>&1; then
-		openssl dgst -sha256 | sed 's/.*= *//'
+		openssl dgst -sha256 | { read -r sa_r sa_h; echo "$sa_h"; }
 	else
 		cat >/dev/null; echo -
 	fi
@@ -208,12 +224,17 @@ fh_publish() {
 fh_noexec() { # DIR: true if DIR is on a noexec mount (per /proc/mounts)
 	[ -r /proc/mounts ] || return 1
 	ne_d=$(cd "$1" 2>/dev/null && pwd -P) || ne_d=$1
-	awk -v d="$ne_d" '
-		{ m = $2; gsub(/\\040/, " ", m)
-		  p = (m == "/") ? "/" : m "/"
-		  if (d == m || index(d, p) == 1) {
-			if (length(m) >= best) { best = length(m); ne = (("," $4 ",") ~ /,noexec,/) } } }
-		END { exit(ne ? 0 : 1) }' /proc/mounts
+	ne_best=0; ne_res=1
+	while read -r ne_dev ne_mp ne_fs ne_opt ne_rest; do
+		case $ne_mp in *\\*) continue ;; esac     # escaped (odd) mount point: ignore
+		case $ne_mp in /) ne_p=/ ;; *) ne_p=$ne_mp/ ;; esac
+		case $ne_d/ in "$ne_p"*) ;; *) continue ;; esac
+		if [ ${#ne_mp} -ge "$ne_best" ]; then
+			ne_best=${#ne_mp}
+			case ,$ne_opt, in *,noexec,*) ne_res=0 ;; *) ne_res=1 ;; esac
+		fi
+	done < /proc/mounts
+	return "$ne_res"
 }
 
 # Remove run directories of dead processes of this user (kill -9 leftovers).
@@ -233,22 +254,28 @@ fh_reap() {
 	return 0
 }
 
-# fh_mkrundir: private 0700 dir on an exec-capable fs; sets RD, RD_OWNED=1.
+# fh_mkrundir: private 0700 dir; sets RD, RD_OWNED=1. Exec-capable bases
+# first; then $HOME and the directory of this file (bare containers often have
+# no /tmp and a noexec /dev/shm); noexec bases last (still fine for scripts
+# that only need to be read by the embedded shell).
 fh_mkrundir() {
-	for mk_b in "${FLATHEAD_TMPDIR:-}" "${XDG_RUNTIME_DIR:-}" "/run/user/$(id -u)" \
-	            /dev/shm "${TMPDIR:-}" /tmp /var/tmp; do
-		if [ -z "$mk_b" ] || [ ! -d "$mk_b" ] || [ ! -w "$mk_b" ]; then continue; fi
-		if fh_noexec "$mk_b"; then continue; fi
-		fh_reap "$mk_b"
-		mk_n=0
-		while [ "$mk_n" -lt 50 ]; do
-			mk_d=$mk_b/flathead.$$.$mk_n
-			if ( umask 077; mkdir "$mk_d" ) 2>/dev/null; then
-				RD=$mk_d; RD_OWNED=1
-				mkdir "$RD/x" "$RD/s" "$RD/bin" || return 1
-				return 0
-			fi
-			mk_n=$((mk_n + 1))
+	fh_dirname "$SELF"
+	for mk_pass in exec any; do
+		for mk_b in "${FLATHEAD_TMPDIR:-}" "${XDG_RUNTIME_DIR:-}" "/run/user/$(id -u)" \
+		            /dev/shm "${TMPDIR:-}" /tmp /var/tmp "${HOME:-}" "$DN"; do
+			if [ -z "$mk_b" ] || [ ! -d "$mk_b" ] || [ ! -w "$mk_b" ]; then continue; fi
+			if [ "$mk_pass" = exec ] && fh_noexec "$mk_b"; then continue; fi
+			fh_reap "$mk_b"
+			mk_n=0
+			while [ "$mk_n" -lt 50 ]; do
+				mk_d=${mk_b%/}/flathead.$$.$mk_n
+				if ( umask 077; mkdir "$mk_d" ) 2>/dev/null; then
+					RD=$mk_d; RD_OWNED=1
+					mkdir "$RD/x" "$RD/s" "$RD/bin" || return 1
+					return 0
+				fi
+				mk_n=$((mk_n + 1))
+			done
 		done
 	done
 	return 1
@@ -288,14 +315,24 @@ fh_stage() {
 
 # fh_run PROG ARGS...: run PROG; replace this shell when there is nothing to
 # clean up afterwards, otherwise run it as a child and return its status.
+# FH_AS (if set by the caller) is exported to that one command only: it makes
+# the ELF stub act as the embedded busybox (multi-call).
 fh_run() {
-	if [ -z "$RD_OWNED" ] && [ -z "$TMPF$TMPIN" ]; then exec "$@"; fi
+	fr_as=$FH_AS; FH_AS=
+	if [ -z "$RD_OWNED" ] && [ -z "$TMPF$TMPIN" ]; then
+		if [ -n "$fr_as" ]; then FLATHEAD_AS=$fr_as exec "$@"; fi
+		exec "$@"
+	fi
+	if [ -n "$fr_as" ]; then FLATHEAD_AS=$fr_as "$@"; return $?; fi
 	"$@"
 }
 
 # fh_exec_entry NAME ARGS...: run an embedded binary/busybox entry (E_* set).
 fh_exec_entry() {
 	xe_n=$1; shift
+	if [ "$E_TYPE" = busybox ] && [ -n "$FH_SELF_ENV" ]; then
+		FH_AS=busybox; fh_run "$SELF" "$@"; return $?
+	fi
 	fh_need_rd || return 1
 	fh_stage "$xe_n" x || return 1
 	fh_run "$STAGED" "$@"
@@ -305,6 +342,9 @@ fh_exec_entry() {
 # are already a fallback from one) a busybox on the host PATH.
 fh_bb_find() {
 	BB=
+	# ELF mode: the stub is the embedded busybox when asked (FH_AS=busybox).
+	BB_AS=
+	if [ -n "$FH_SELF_ENV" ]; then BB=$SELF; BB_AS=busybox; return 0; fi
 	if fh_lookup busybox && [ "$E_TYPE" = busybox ]; then
 		fh_need_rd || return 1
 		fh_stage busybox x || return 1
@@ -321,8 +361,9 @@ fh_bb_find() {
 fh_bb_applet() {
 	ba_a=$1; shift
 	BB_HOST=
-	if fh_bb_find && "$BB" --list 2>/dev/null | grep -Fxq -- "$ba_a"; then
+	if fh_bb_find && ba_l=$(FLATHEAD_AS=$BB_AS "$BB" --list 2>/dev/null) && case $NL$ba_l$NL in *"$NL$ba_a$NL"*) true ;; *) false ;; esac; then
 		if [ -n "$BB_HOST" ]; then export FLATHEAD_NOHOST=1; fi
+		FH_AS=$BB_AS
 		fh_run "$BB" "$ba_a" "$@"
 		return $?
 	fi
@@ -343,7 +384,16 @@ fh_shebang() { # FILE -> SB_INTERP SB_ARG
 }
 
 fh_write_facts() { # FILE
-	wf_q() { printf '%s' "$1" | sed "s/'/'\\\\''/g"; }
+	wf_q() { # single-quote escape: ' -> '\''
+		wq_s=$1; wq_o=
+		while :; do
+			case $wq_s in
+			*\'*) wq_o=$wq_o${wq_s%%\'*}"'\\''"; wq_s=${wq_s#*\'} ;;
+			*) break ;;
+			esac
+		done
+		printf '%s' "$wq_o$wq_s"
+	}
 	wf_arch=$(uname -m)
 	case $wf_arch in x86_64) wf_arch=amd64 ;; aarch64) wf_arch=arm64 ;; esac
 	wf_id=; wf_vid=
@@ -351,14 +401,19 @@ fh_write_facts() { # FILE
 		wf_id=$( . /etc/os-release >/dev/null 2>&1; printf '%s' "${ID:-}" )
 		wf_vid=$( . /etc/os-release >/dev/null 2>&1; printf '%s' "${VERSION_ID:-}" )
 	fi
-	wf_init=$(cat /proc/1/comm 2>/dev/null)
+	wf_init=
+	read -r wf_init < /proc/1/comm 2>/dev/null || wf_init=
 	wf_libc=unknown
-	if [ -e "/lib/ld-musl-$(uname -m).so.1" ] ||
-	   { command -v ldd >/dev/null 2>&1 && ldd --version 2>&1 | grep -qi musl; }; then
-		wf_libc=musl
-	elif command -v ldd >/dev/null 2>&1; then
-		wf_libc=glibc
+	set +f
+	for wf_f in /lib/ld-musl-*.so.1 /usr/lib/ld-musl-*.so.1; do
+		if [ -e "$wf_f" ]; then wf_libc=musl; break; fi
+	done
+	if [ "$wf_libc" = unknown ]; then
+		for wf_f in /lib64/ld-linux-*.so.* /lib/ld-linux-*.so.* /lib/*-linux-gnu/ld-linux-*.so.*; do
+			if [ -e "$wf_f" ]; then wf_libc=glibc; break; fi
+		done
 	fi
+	set -f
 	{
 		printf "ARCH='%s'\n" "$(wf_q "$wf_arch")"
 		printf "KERNEL='%s'\n" "$(wf_q "$(uname -r)")"
@@ -387,7 +442,7 @@ fh_run_script() {
 			return 1
 		fi
 		while read -r rn_e rn_t rn_rest; do
-			case $rn_t in binary|script|busybox) ln -s "$SELF" "$RD/bin/$rn_e" ;; esac
+			case $rn_e:$rn_t in flathead.sh:*) ;; *:binary|*:script|*:busybox) ln -s "$SELF" "$RD/bin/$rn_e" ;; esac
 		done <<EOF
 $IDX
 EOF
@@ -412,12 +467,15 @@ EOF
 	rn_bb=
 	case $SB_INTERP:$SB_ARG in
 	:|/bin/sh:*|/bin/ash:*|/usr/bin/env:sh|/usr/bin/env:ash|/usr/bin/env:busybox)
-		if fh_lookup busybox && [ "$E_TYPE" = busybox ]; then
+		if [ -n "$FH_SELF_ENV" ]; then
+			rn_bb=$SELF
+		elif fh_lookup busybox && [ "$E_TYPE" = busybox ]; then
 			fh_stage busybox x && rn_bb=$STAGED
 			fh_lookup "$rn_n"
 		fi ;;
 	esac
 	if [ -n "$rn_bb" ]; then
+		if [ -n "$FH_SELF_ENV" ]; then FH_AS=busybox; fi
 		fh_run "$rn_bb" ash "$rn_script" "$@"; return $?
 	fi
 	rn_i=${SB_INTERP:-/bin/sh}
@@ -504,6 +562,7 @@ cmd_busybox() {
 	if ! fh_bb_find; then errf "no busybox embedded"; return 1; fi
 	if [ -n "$BB_HOST" ]; then export FLATHEAD_NOHOST=1; fi
 	if [ $# -eq 0 ]; then set -- --list; fi
+	FH_AS=$BB_AS
 	fh_run "$BB" "$@"
 }
 
@@ -549,7 +608,7 @@ cmd_extract() {
 	ee_dest=$2
 	if [ "$ee_dest" = - ]; then fh_slice "$F" "$E_BLK" "$E_LEN"; return 0; fi
 	if [ -d "$ee_dest" ]; then ee_dest=${ee_dest%/}/$E_NAME; fi
-	ee_dir=$(dirname "$ee_dest")
+	fh_dirname "$ee_dest"; ee_dir=$DN
 	fh_tmpfile "$ee_dir" || { errf "extract: cannot create a file in $ee_dir"; return 1; }
 	fh_slice "$F" "$E_BLK" "$E_LEN" > "$TMPF" || { errf "extract: write failed"; return 1; }
 	if ! fh_crc_ok < "$TMPF"; then errf "$E_NAME: payload checksum mismatch"; return 1; fi
@@ -565,11 +624,23 @@ cmd_stripped() {
 	done
 	shift $((OPTIND - 1))
 	if [ "$sp_f" = bad ] || [ $# -ne 1 ]; then errf "usage: flathead stripped [-f] DEST"; return 2; fi
-	sp_dir=$(dirname "$1")
-	fh_tmpfile "$sp_dir" || { errf "stripped: cannot create a file in $sp_dir"; return 1; }
-	fh_slice "$F" 0 "$LLEN" > "$TMPF" || return 1
-	chmod 755 "$TMPF" || return 1
-	fh_publish "$1" "$sp_f" || return 1
+	fh_dirname "$1"; sp_dir=$DN
+	# ELF mode (a flathead.sh entry exists): the stub plus flathead.sh and the
+	# busybox it runs on (with its license, if there is one). Shell mode: the script alone, no payload.
+	if fh_lookup flathead.sh; then
+		fh_begin_out "$sp_dir" || return 1
+		while read -r o_name o_type o_mode o_blk o_len o_crc o_sha; do
+			case $o_name in flathead.sh|busybox|busybox.license) fh_put_old ;; esac
+		done <<EOF
+$IDX
+EOF
+		fh_finish_out "$1" "$sp_f" || return 1
+	else
+		fh_tmpfile "$sp_dir" || { errf "stripped: cannot create a file in $sp_dir"; return 1; }
+		fh_slice "$F" 0 "$LLEN" > "$TMPF" || return 1
+		chmod 755 "$TMPF" || return 1
+		fh_publish "$1" "$sp_f" || return 1
+	fi
 }
 
 cmd_license() {
@@ -597,12 +668,31 @@ fh_put_old() { # uses the loop variables o_*
 
 fh_put_file() { # name type mode file
 	pf_name=$1; pf_type=$2; pf_mode=$3; pf_file=$4
-	pf_len=$(( $(wc -c < "$pf_file") ))
-	pf_ck=$(cksum < "$pf_file"); set -- $pf_ck; pf_crc=$1
+	pf_ck=$(cksum < "$pf_file"); set -- $pf_ck; pf_crc=$1; pf_len=$2
 	pf_sha=$(fh_sha < "$pf_file")
 	cat "$pf_file" >> "$TMPF"
 	fh_pad "$pf_len" >> "$TMPF"
 	fh_idx_add "$pf_name" "$pf_type" "$pf_mode" "$pf_len" "$pf_crc" "$pf_sha"
+}
+
+# fh_begin_out DIR: new output (TMPF) holding this file's launcher.
+fh_begin_out() {
+	fh_tmpfile "$1" || { errf "cannot create a temp file in $1"; return 1; }
+	fh_slice "$F" 0 "$LLEN" >> "$TMPF"
+	fh_pad "$LLEN" >> "$TMPF"
+	fh_blocks "$LLEN"; EM_CUR=$BLK_N
+	NEWIDX=; NN=0
+}
+
+# fh_finish_out DEST FORCE: index + footer, then move into place.
+fh_finish_out() {
+	{
+		printf '\n'
+		printf '%s' "$NEWIDX"
+		printf 'FLATHEAD-SH 1 %s %s\n' "$LLEN" "$NN"
+	} >> "$TMPF"
+	chmod 755 "$TMPF" || return 1
+	fh_publish "$1" "$2" || { errf "cannot write $1"; return 1; }
 }
 
 em_usage() {
@@ -628,7 +718,7 @@ cmd_embed() {
 	fi
 	if [ -n "$em_base" ]; then fh_open "$em_base" || return 1; fi
 	em_dest=${em_out:-${em_base:-$SELF}}
-	em_dir=$(dirname "$em_dest")
+	fh_dirname "$em_dest"; em_dir=$DN
 
 	if [ "$em_file" = - ]; then
 		fh_tmpfile "$em_dir" || { errf "cannot create a temp file in $em_dir"; return 1; }
@@ -644,11 +734,11 @@ cmd_embed() {
 	fi
 
 	if [ -z "$em_t" ]; then
-		em_hd=$(dd if="$em_src" bs=4 count=1 2>/dev/null | od -An -tx1 | tr -d ' \n')
+		em_hd=$(dd if="$em_src" bs=4 count=1 2>/dev/null)
 		case $em_name:$em_hd in
 		busybox:*) em_t=busybox ;;
-		*:7f454c46) em_t=binary ;;
-		*:2321*) em_t=script ;;
+		*:"$(printf '\177ELF')") em_t=binary ;;
+		*:'#!'*) em_t=script ;;
 		*) em_t=data ;;
 		esac
 	fi
@@ -670,11 +760,7 @@ cmd_embed() {
 	*) errf "bad mode '$em_m'"; return 2 ;;
 	esac
 
-	fh_tmpfile "$em_dir" || { errf "cannot create a temp file in $em_dir"; return 1; }
-	fh_slice "$F" 0 "$LLEN" >> "$TMPF"
-	fh_pad "$LLEN" >> "$TMPF"
-	fh_blocks "$LLEN"; EM_CUR=$BLK_N
-	NEWIDX=; NN=0
+	fh_begin_out "$em_dir" || return 1
 	em_main=0; em_licd=0; em_ln=$em_name.license
 	while read -r o_name o_type o_mode o_blk o_len o_crc o_sha; do
 		[ -n "$o_name" ] || continue
@@ -690,19 +776,13 @@ $IDX
 EOF
 	if [ "$em_main" = 0 ]; then fh_put_file "$em_name" "$em_t" "$em_m" "$em_src"; fi
 	if [ -n "$em_lic" ] && [ "$em_licd" = 0 ]; then fh_put_file "$em_ln" data 0644 "$em_lic"; fi
-	{
-		printf '\n'
-		printf '%s' "$NEWIDX"
-		printf 'FLATHEAD-SH 1 %s %s\n' "$LLEN" "$NN"
-	} >> "$TMPF"
-	chmod 755 "$TMPF" || return 1
-	fh_publish "$em_dest" 1 || { errf "embed: cannot write $em_dest"; return 1; }
+	fh_finish_out "$em_dest" 1
 }
 
 # ------------------------------------------------------------------- main --
 
 fh_main() {
-	name=${0##*/}
+	name=${FH_ARGV0_ENV:-$0}; name=${name##*/}
 	while :; do case $name in -*) name=${name#-} ;; *) break ;; esac; done
 	fh_resolve_self
 	fh_open "$SELF" || return 1
@@ -737,8 +817,10 @@ fh_main() {
 	esac
 }
 
+# The first signal disarms the others, so a second one cannot cut cleanup short.
+fh_sig() { trap "" HUP INT TERM; fh_cleanup; exit "$1"; }
 trap fh_cleanup EXIT
-trap 'exit 129' HUP
-trap 'exit 130' INT
-trap 'exit 143' TERM
+trap 'fh_sig 129' HUP
+trap 'fh_sig 130' INT
+trap 'fh_sig 143' TERM
 fh_main "$@"; exit $?

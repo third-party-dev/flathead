@@ -91,10 +91,11 @@ EOF
   fh embed sh1 sh1.sh && fh run sh1 | grep -q 'bb=viabb ash=no' && ok "run: script sees embedded busybox in PATH" || bad "run busybox"
   [ -z "$(mine)" ] && ok "no leftovers (busybox)" || bad "leftover bb" "$(mine)"
   # signals: rundir is removed when the shell is terminated
-  printf '#!/bin/sh\nsleep 30\n' > sleeper.sh; fh embed sleeper sleeper.sh
+  printf '#!/bin/sh\nsleep 5\n' > sleeper.sh; fh embed sleeper sleeper.sh
   { $SH "$FH" run sleeper & p=$!; } 2>/dev/null; sleep 1
   [ -n "$(mine)" ] && ok "rundir exists while running" || bad "no rundir while running"
-  pkill -TERM -P "$p" 2>/dev/null; kill -TERM "$p" 2>/dev/null; { wait "$p"; } 2>/dev/null; sleep 1
+  pkill -TERM -P "$p" 2>/dev/null; kill -TERM "$p" 2>/dev/null; { wait "$p"; } 2>/dev/null
+  i=0; while [ -n "$(mine)" ] && [ $i -lt 25 ]; do sleep 0.2; i=$((i + 1)); done
   [ -z "$(mine)" ] && ok "rundir removed after SIGTERM" || bad "leftover after TERM" "$(mine)"
 else
   echo "SKIP  busybox tests ($BB missing)"

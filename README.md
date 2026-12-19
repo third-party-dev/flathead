@@ -1,241 +1,160 @@
 # flathead
 
-One static Linux executable that you copy to a fresh VPS over SSH. It checks
-the host, then runs the scripts and tools packed inside it, without using the
-distro package manager and without needing `curl`, `wget` or Python on the
-host. It works on x86_64 and aarch64, glibc or musl, IPv4 and IPv6, and runs as
-the current user (use `sudo` or `su` when a script needs root).
+One file you copy to a fresh host. It embeds and runs binaries, scripts and
+data. A flathead file holds your payload; started under another name (a
+symlink) it runs the embedded entry of that name, else an applet of the
+embedded busybox, else exits 127.
 
-The file holds a small Go launcher plus a payload trailer: a static BusyBox,
-a static curl with a CA bundle, your scripts and any data. See
-[PLAN.md](PLAN.md) for the design and [init-plan.md](init-plan.md) for the
-original summary.
+Current version: see `FH_VERSION` in `posix/flathead.sh` (`flathead --version`).
 
-## Synopsis
+## Variants
 
-```sh
-flathead COMMAND [args]
-flathead --version
+Three variants are released, each with the same CLI and the same payload
+format. Every file that contains a busybox also contains its license
+(`flathead license busybox`).
 
-  list                          show embedded entries
-  verify                        check every entry hash
-  busybox [applet [args]]       list applets, or run one
-  embed [-t type] [-m mode] [-l LICENSE] [-b BASE] [-o OUT] NAME FILE
-                                add or replace an entry (FILE '-' reads stdin)
-  execute NAME [args]           exec an embedded binary
-  run [--dry-run] [--check-only] [--force] NAME [args]
-                                run an embedded script (preflight, supervised)
-  license NAME                  print the license stored with an entry
-  extract [-f] NAME DEST        write an entry to DEST ('-' = stdout)
-  stripped [-f] DEST            write the launcher without its trailer
-  preflight [--force]           run the baseline checks only
-```
+| variant | file | host needs | busybox | size |
+|---|---|---|---|---|
+| **shell** | `flathead.sh` | `/bin/sh` and ~15 base tools (see below) | none unless you embed one | 26 KB |
+| **mini** (ELF) | `flathead-mini-x86_64`, `flathead-mini-aarch64` | nothing, not even a shell | mini: ash + 15 applets | ~230 KB |
+| **full** (ELF) | `flathead-full-x86_64`, `flathead-full-aarch64` | nothing, not even a shell | full BusyBox, plus curl, `cacert.pem` and the scripts in `payload/scripts/` | ~12 MB |
 
-flathead looks at the name it was started under. A name that starts with
-`flathead` (`flathead`, `flathead-arm64`, `-flathead`) selects the commands
-above. Any other name, for example a symlink called `curl` or `ash`, runs the
-embedded entry with that name, then a BusyBox applet of that name, otherwise it
-exits 127.
+`flathead.sh` is architecture independent, so the one file serves x86_64 and
+aarch64 (3 variants x 2 architectures = 5 release files).
 
-## Examples
+- **shell**: use it when the target is known to have `/bin/sh`. The script uses
+  `dd tail cksum sha256sum cat mkdir chmod mv ln rm ls id uname readlink kill`
+  plus shell builtins; anything else comes from an embedded busybox (extracted
+  at run time) or is simply not available.
+- **mini**: a 6 KB Rust stub, `flathead.sh`, and a busybox built with only the
+  applets `flathead.sh` itself needs. It runs anywhere (an empty container,
+  `FROM scratch`), but a script you run with `flathead run` only has those
+  applets, so it likely lacks what you want (`curl`, `grep`, `sed`, `awk`,
+  ...). Embed what you need, or replace the busybox (below).
+- **full**: the same stub and script with the full-featured BusyBox (default
+  applet set, static, ash resolving applets by itself so it works with no host
+  tools), static curl and a CA bundle. This is the "drop it on a bare host and
+  run a deployment script" variant.
 
-Push the file to a new host and run a script from it:
+Replacing the busybox in any ELF file is an ordinary
+`flathead embed -l LICENSE busybox ./your-busybox`; use `-l`, otherwise the
+previous busybox's license entry stays behind. A busybox you supply must have
+ash standalone mode (`FEATURE_SH_STANDALONE`) if the file will run on a host
+without those tools.
 
-```sh
-scp flathead-amd64 user@vps:flathead
-ssh -t user@vps 'sudo ./flathead run demo'
-```
-
-Look around:
+## Usage
 
 ```sh
-./flathead list                 # name, type, size, mode, short hash
-./flathead verify               # exit 1 if any entry is corrupt
-./flathead preflight            # baseline checks only, changes nothing
-./flathead run --check-only demo
-./flathead run --dry-run demo   # script sees FLATHEAD_DRY_RUN=1
-./flathead run --force demo     # turn non-critical FAILs into warnings
+flathead list                          # name, type, size, mode, short hash
+flathead verify                        # exit 1 if any entry is corrupt
+flathead embed [-t type] [-m mode] [-l LICENSE] [-b BASE] [-o OUT] NAME FILE
+flathead extract [-f] NAME DEST        # '-' = stdout
+flathead run [--dry-run] NAME [args]   # run an embedded script
+flathead execute NAME [args]           # run an embedded binary
+flathead busybox [applet [args]]
+flathead license NAME
+flathead stripped [-f] DEST
+ln -s flathead curl && ./curl --version     # run by name
 ```
 
-Run embedded tools:
+`embed` rewrites the whole file through a temp file, so it can be run on the
+file itself. Any entry can be replaced with no flag, including `busybox` and
+`flathead.sh` (replace them with something broken and that is what you get).
+
+`stripped`: in shell form the script alone; in ELF form the stub,
+`flathead.sh`, the busybox entry and its license.
+
+Details of the two forms, run-time behaviour and the file format are in
+[posix/README.md](posix/README.md).
+
+## Building
+
+Needs a container engine (podman or docker) and `sh`. No Rust, C or Go
+toolchain on the host.
 
 ```sh
-./flathead execute curl --version
-./flathead busybox                  # list applets
-./flathead busybox ls -l /
-ln -s flathead ash && ./ash -c 'echo hi'     # dispatch by name
+./build.sh                 # build/flathead.sh, flathead-mini-ARCH, flathead-full-ARCH, SHA256SUMS
+./build.sh x86_64          # one architecture
+make test                  # shell-form tests (dash, bash, busybox sh) + ELF tests
+test/elf.sh build/flathead-mini-x86_64     # or -full-; includes an image with no shell
 ```
 
-Add and read entries (the file is rewritten atomically, never edited in place):
+The stub (`stub/`, Rust `no_std`, raw syscalls) and the two busybox builds
+(`busybox/`: `mini.config` on `allnoconfig`, `full.config` on `defconfig`, a
+pinned source in `busybox/SOURCE`, zig as the cross compiler) are built in
+containers for both architectures, without emulation. `import/` holds the
+pinned curl and CA bundle used by the full variant. aarch64 files are built but
+the tests here only run x86_64.
+
+The build checks that `posix/flathead.sh`, `stub/Cargo.toml` and
+`stub/Cargo.lock` carry the same version, and that every file containing a
+busybox also contains `busybox.license` (generated from
+`payload/legal/busybox-LICENSE` and `busybox-built-notice.txt`; it fails if
+busybox/SOURCE and the committed license text are for different BusyBox
+versions).
+
+## Releasing
+
+The version lives in three places, set together by `bump-version.sh`:
+`FH_VERSION` in `posix/flathead.sh` (what `--version` prints), and the stub's
+`Cargo.toml` and `Cargo.lock`. CI (`.github/workflows/build.yml`) builds on a
+push to the `publish` branch (artifact only) or a tag starting with `v`
+(artifact plus a GitHub release with the five files and `SHA256SUMS`). On a
+tag it fails if the version files do not say the tag's version.
 
 ```sh
-./flathead embed setup ./setup.sh               # type detected: script
-./flathead embed -t data -m 0600 token ./token
-printf 'hello\n' | ./flathead embed note -      # read from stdin
-./flathead embed -o flathead-new setup ./setup.sh   # write elsewhere
+# 1. Bump the version everywhere and look at the result
+./bump-version.sh 0.4.1
+git diff
 
-./flathead embed -l ./LICENSE tool ./tool       # also store its license
-./flathead license tool                         # print it to stdout
+# 2. Check it builds and passes from this exact tree
+./build.sh && make test
 
-./flathead extract setup ./setup.sh             # refuses to overwrite
-./flathead extract -f setup ./setup.sh
-./flathead extract setup - | less               # '-' writes to stdout
-./flathead stripped ./flathead-bare             # launcher only, no payload
+# 3. Commit
+git add -A
+git commit -m "Release 0.4.1"
+
+# 4. (optional) dry run on CI: builds and uploads the files, no release
+git push origin HEAD:publish
+
+# 5. Tag and push; CI builds and publishes the release
+git tag -a v0.4.1 -m "flathead 0.4.1"
+git push origin main v0.4.1
 ```
 
-A script declares what it needs in `#flathead:` header lines. They sit in the
-leading comment block and are plain comments to the shell:
+If a tag has to be redone, delete the GitHub release first (in the web UI or
+with `gh release delete v0.4.1`), then the tag, fix, and tag again:
 
 ```sh
-#!/bin/sh
-#flathead: needs-root
-#flathead: needs-host github.com
-#flathead: min-disk 2G /var
-#flathead: needs-init systemd
-#flathead: exclusive
+git push origin --delete v0.4.1
+git tag -d v0.4.1
 ```
 
-Inside a script, `flathead run` provides:
-
-| Variable | Meaning |
-|---|---|
-| `FLATHEAD`, `FLATHEAD_RUNDIR`, `FLATHEAD_BIN` | the file, a private temp dir, and a `bin/` of symlinks to embedded tools (first on `PATH`) |
-| `FLATHEAD_FACTS` | a sourceable `KEY='value'` file (`ARCH`, `LIBC`, `ID`, `INIT`, `EXEC_METHOD`, ...) |
-| `FLATHEAD_DRY_RUN` | `1` under `--dry-run` |
-| `CURL_CA_BUNDLE`, `SSL_CERT_FILE` | the embedded CA bundle |
-
-Exit codes: `0` ok, `2` preflight failed (nothing changed), `126` could not
-execute, `127` not found, otherwise the script's own status (`128+N` if killed
-by signal N).
+If you change the BusyBox version: update `busybox/SOURCE` (version, SHA-256,
+URL), then `payload/legal/busybox-LICENSE`, its line in `payload/legal/SOURCES`
+and `payload/legal/SHA256SUMS`, so the license text is from the same release.
 
 ## Layout
 
 ```
-flathead-ARCH   (one file)
-┌─────────────────────────────────────────────┐
-│ Go launcher                                 │  static ELF, CGO_ENABLED=0
-├─────────────────────────────────────────────┤  <- trailer start (offsets are
-│ payload blobs, stored verbatim              │     relative to here)
-│   busybox   curl   cacert.pem   demo ...    │
-│   meta.json (build time, versions, hashes)  │
-├─────────────────────────────────────────────┤
-│ index: name, type, mode, offset, length,    │  one record per entry
-│        sha256 of each blob                  │
-│ sha256 of the index (32 bytes)              │
-├─────────────────────────────────────────────┤
-│ footer (64 bytes, ends with "FLATHEAD")     │  always the last bytes
-└─────────────────────────────────────────────┘
+posix/flathead.sh   the launcher/CLI (POSIX sh) and its tests
+stub/               no_std Rust stub (ELF forms)
+busybox/            busybox builds (Containerfile, mini.config, full.config, SOURCE pin)
+import/             pinned payloads for the full variant (SOURCES, fetch.sh)
+payload/            scripts and legal texts embedded by the full variant
+test/elf.sh         ELF-form tests, including an image with no shell
+build.sh            assembles the release files
+bump-version.sh     sets the version in all three places
 ```
 
-A license is stored as an ordinary `data` entry named `NAME.license` (so the
-trailer format is unchanged); `flathead license NAME` prints it.
+The earlier Go launcher was retired; it is in git history (`b2126ea` and
+before), and `docs/plans/` still describes its design.
 
-Builds attach the licenses of the bundled third-party software this way:
-`flathead license busybox` (GPLv2, from the BusyBox release tarball) and
-`flathead license curl` (curl plus the libraries statically linked into it, from
-static-curl's `licenses/` directory). curl's texts are pinned in
-`import/SOURCES` like the binaries; the small BusyBox and musl texts are committed in
-`payload/legal/` (with their origin in `payload/legal/SOURCES`), together with the
-notice templates.
+## Licensing
 
-To display the bundled license data explicitly:
-
-```sh
-./flathead license busybox          # BusyBox GPLv2 text, source locations, musl notice
-./flathead license curl             # curl and library licenses, source locations, musl notice
-./flathead license busybox | less   # page it, or redirect: > busybox-license.txt
-./flathead license curl > curl-license.txt
-```
-
-These print to stdout and nothing else. `flathead list` shows the underlying
-`busybox.license` and `curl.license` entries, and `./flathead extract busybox.license -`
-prints the same bytes.
-
-**Licensing is your responsibility.** If you distribute a flathead file, or any
-binary embedded in it, you are responsible for providing whatever licenses,
-notices and source code the law and the licenses of the embedded software
-require. The license text and notices that the official build attaches to
-`busybox` and `curl` are a convenience, not legal advice, and they do not
-cover anything you embed yourself. Use `-l` to attach the license of your own
-entries, and check the terms of every binary you add.
-
-Entry types are `binary`, `script`, `data` and `busybox` (always named
-`busybox`, at most one). Nothing is compressed, so binaries can run straight
-from memory (`memfd_create` + `execveat`). If that is blocked, flathead extracts
-to a private directory on an executable filesystem and cleans up afterwards.
-The hashes detect corruption, not tampering; there is no signing.
-
-Source tree:
-
-```
-cmd/flathead/        launcher: dispatch and commands
-internal/trailer/    trailer format, reader, writer
-internal/fexec/      memfd exec, extract fallback, rundir, locks
-internal/preflight/  header parsing and host checks
-import/               pinned third-party payloads (SOURCES, fetch.sh)
-payload/scripts/     scripts embedded into every build
-test/                integration runner and test scripts
-```
-
-## Building
-
-Needs Go, `make`, `curl` or `wget`, `tar` and `readelf`.
-
-```sh
-make test          # go vet and unit tests
-make all           # build/amd64/flathead-amd64 and build/arm64/flathead-arm64
-make integration   # integration tests that match this host (others are SKIP)
-make container     # the same as test + all, inside a container (podman or docker)
-make update-curl VERSION=8.25.0   # print new SOURCES lines for review
-```
-
-`make container` (`container-build.sh`) needs only podman or docker. It builds
-an image from `Containerfile.build` (Go 1.24 on Alpine plus the tools above),
-bind-mounts the tree and runs `make test all`; pass other make targets as
-arguments, or set `ENGINE=docker`. Output lands in `build/` owned by you.
-
-`make` downloads the payloads pinned in `import/SOURCES` and fails on a hash
-mismatch. The downloaded binaries are not committed. Each build writes the
-launcher alone as `build/ARCH/flathead`, the full file as
-`build/ARCH/flathead-ARCH`, and `flathead-ARCH.sha256`.
-
-## Releasing
-
-CI is `.github/workflows/build.yml`.
-
-- A push to the `publish` branch builds both architectures and uploads the
-  files as a workflow artifact.
-- A tag that starts with `v` builds the same files and creates a GitHub
-  release with them.
-
-The version printed by `--version` is the `version` variable in
-`cmd/flathead/main.go`. CI does not set it from the tag, so update it before
-tagging.
-
-```sh
-# 1. Bump the version and commit
-$EDITOR cmd/flathead/main.go          # var version = "0.2.0"
-git add cmd/flathead/main.go
-git commit -m "Release 0.2.0"
-
-# 2. Check that it builds from the same commit CI will see
-make test && make all && make integration
-
-# 3. (optional) dry run on CI: push the commit to the publish branch
-git push origin HEAD:publish
-
-# 4. Tag and push the tag; CI builds and publishes the release
-git tag -a v0.2.0 -m "flathead 0.2.0"
-git push origin main v0.2.0
-```
-
-If a tag needs to be redone, delete the GitHub release first, then the tag:
-
-```sh
-git push origin --delete v0.2.0
-git tag -d v0.2.0
-```
-
-A release contains `flathead-amd64`, `flathead-arm64` and their `.sha256`
-files, plus `flathead-launcher-amd64`, `flathead-launcher-arm64` (the bare
-launchers) and `flathead-launcher.sha256`.
+The embedded BusyBox is GPLv2 and curl and the CA bundle have their own terms.
+The build attaches their licenses as `NAME.license` entries
+(`flathead license busybox`, `flathead license curl`). If you distribute a
+flathead file you are responsible for the licenses and source offers of
+everything in it, including your own entries (`embed -l`); the attached texts
+are a convenience, not legal advice.

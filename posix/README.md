@@ -1,9 +1,9 @@
-# flathead, POSIX sh variant
+# flathead.sh
 
-`flathead.sh` is the same idea as the Go launcher in `../`, as one `#!/bin/sh`
-file that needs no compiler: the script, then your payload appended after its
-last statement (`exit`), which the shell never reads. The CLI follows the Go
-version; the file format is its own and **not** compatible with it.
+The launcher and CLI, as one POSIX `#!/bin/sh` file that needs no compiler: the
+script, then your payload appended after its last statement (`exit`), which the
+shell never reads. The top-level [README](../README.md) has the overview; this
+file is the detail.
 
 ```sh
 cp flathead.sh flathead && chmod +x flathead
@@ -16,41 +16,64 @@ ln -s flathead setup && ./setup                # embedded script by name
 ```
 
 Commands: `list verify busybox embed execute run license extract stripped
---version help`, with the same arguments as the Go version (`embed [-t type]
-[-m mode] [-l LICENSE] [-b BASE] [-o OUT] NAME FILE`, `extract [-f] NAME DEST`,
-`-` for stdin/stdout, ...).
+--version help`; `embed [-t type] [-m mode] [-l LICENSE] [-b BASE] [-o OUT]
+NAME FILE`, `extract [-f] NAME DEST`, `-` for stdin/stdout.
 
-Started under a name that does not begin with `flathead` and is not the file's own name (i.e. through a symlink), it runs, in order:
+Started under a name that does not begin with `flathead` (i.e. through a
+symlink) it runs, in order:
 
 1. the embedded entry of that name (`binary`, `busybox`, or `script` via `run`),
 2. an applet of the embedded busybox (else of a `busybox` found on `PATH`),
 3. otherwise it exits 127, except when the name is the file's own name
-   (e.g. a copy renamed to `fh`): then the normal CLI runs. A `data` entry exits 126.
+   (e.g. a copy renamed to `fh`): then the normal CLI runs.
 
-## Differences from the Go version
+A `data` entry exits 126. An explicit entry always wins over a busybox applet.
 
-- No `preflight`, `run --check-only`, `needs-root`/`min-disk`/... header checks
-  or `exclusive` lock. `run` accepts `--dry-run`; `--force`/`-v` are ignored.
-- Binaries cannot run from memory: they are extracted (CRC-checked) to a
-  private `0700` dir on an exec-capable filesystem (`$FLATHEAD_TMPDIR`,
-  `$XDG_RUNTIME_DIR`, `/run/user/UID`, `/dev/shm`, `$TMPDIR`, `/tmp`, `/var/tmp`;
-  noexec mounts are skipped) and removed on exit, including on INT/TERM/HUP.
-  Inside `run` the directory is shared, so each tool is extracted once. Dirs
-  left by `kill -9` are reaped by the next run of the same user.
-- `argv[0]` of an embedded binary is its path under the run dir, whose last
-  component is the entry name (so busybox-style multi-call binaries work).
+## Two forms
+
+- **Shell form**: this file as is, run by the host's `/bin/sh`. It uses about 15
+  base tools (`dd tail cksum sha256sum cat mkdir chmod mv ln rm ls id uname
+  readlink kill`); everything else is shell builtins.
+- **ELF form**: the same script embedded as the entry `flathead.sh` in a file
+  whose launcher is the Rust stub (`../stub`), plus a `busybox` entry. The stub
+  runs the busybox from a memfd as `sh -c <script> NAME args...` and sets
+  `FLATHEAD_SELF` (real path of the file) and `FLATHEAD_ARGV0` (the name it was
+  started under); the script reads and unsets them. The busybox is mini
+  (`../busybox`): just those applets, with ash's standalone mode so applets
+  resolve without `PATH`. Needs `/proc` mounted.
+  The stub also acts as the embedded busybox when started as `busybox` or with
+  `FLATHEAD_AS=busybox`; that is how the script reaches applets and how the
+  `busybox` entry is run by name.
+
+Replacing the `busybox` entry (say with a full busybox) is an ordinary `embed`.
+`stripped` writes the script alone in shell form, and in ELF form the stub,
+`flathead.sh`, the busybox entry and its license.
+
+## Behaviour notes
+
+- No preflight (`run --check-only`, `#flathead:` header checks, `exclusive`
+  lock). `run` accepts `--dry-run`; `--force` and `-v` are accepted and ignored.
+- Binaries other than the busybox are extracted (CRC-checked) to a private
+  `0700` dir and removed on exit, including on INT/TERM/HUP. Candidates, in
+  order: `$FLATHEAD_TMPDIR`, `$XDG_RUNTIME_DIR`, `/run/user/UID`, `/dev/shm`,
+  `$TMPDIR`, `/tmp`, `/var/tmp`, `$HOME`, the file's own directory; noexec
+  mounts are skipped on the first pass and used only as a last resort (enough
+  for scripts, not for binaries). Inside `run` the directory is shared, so each
+  tool is extracted once. Dirs left by `kill -9` are reaped by the next run of
+  the same user.
+- `argv[0]` of an extracted binary is its path under the run dir, whose last
+  component is the entry name (so multi-call binaries work).
 - Entry names: letters, digits and `. _ + @ % , : = -` (no spaces, no `/`).
-- No `meta.json` build-info entry; `NAME.license` entries work as before.
-- Hashes: CRC (`cksum`, always) and SHA-256 (`sha256sum`/`shasum`/`openssl`,
-  if the host has one). They detect corruption, not tampering.
+- Hashes: CRC (`cksum`, always) and SHA-256 (`sha256sum`/`shasum`/`openssl`, if
+  there is one). They detect corruption, not tampering.
 - `extract ... -` streams without verifying; use `verify`.
-- A signal sent to the shell alone takes effect after its foreground child
-  ends (Ctrl-C, which hits the whole process group, is unaffected).
+- A signal sent to the shell alone takes effect after its foreground child ends
+  (Ctrl-C, which hits the whole process group, is unaffected).
 
 ## File format
 
 ```
-launcher (this script, LLEN bytes) | zero pad to 512
+launcher (script or stub, LLEN bytes) | zero pad to 512
 blob | zero pad to 512   (repeated, stored verbatim)
 "\n"
 NAME TYPE MODE BLOCK LENGTH CRC SHA256     one text line per entry
@@ -59,7 +82,8 @@ FLATHEAD-SH 1 LLEN NLINES                  last line of the file
 
 BLOCK is an absolute 512-byte block number, so `dd bs=512 skip=BLOCK` plus a
 `bs=1` read for the last partial block cuts out any entry with POSIX tools only.
-`embed` rewrites the whole file through a temp file and `mv`.
+`embed` rewrites the whole file through a temp file and `mv`. The format is its
+own; it is not the old Go trailer.
 
 ## Tests
 
@@ -67,4 +91,5 @@ BLOCK is an absolute 512-byte block number, so `dd bs=512 skip=BLOCK` plus a
 ./test.sh dash        # or: bash, "busybox sh"
 ```
 
-Uses `../import/busybox-*` and `curl-*` (run `make import`) when present.
+Uses `../import/busybox-*` and `curl-*` (`import/fetch.sh`) when present. The
+ELF form is tested by `../test/elf.sh`.

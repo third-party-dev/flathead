@@ -1,0 +1,15 @@
+# No libc, no runtime: our own _start and raw syscalls. rust-lld links both
+# architectures from one x86_64 container.
+[target.x86_64-unknown-linux-musl]
+linker = "rust-lld"
+rustflags = ["-C", "linker-flavor=ld.lld", "-C", "link-self-contained=no",
+             "-C", "relocation-model=static", "-C", "link-arg=-nostdlib", "-C", "link-arg=--gc-sections",
+             "-C", "link-arg=-z", "-C", "link-arg=norelro", "-C", "link-arg=--build-id=none",
+             "-C", "force-unwind-tables=no"]
+
+[target.aarch64-unknown-linux-musl]
+linker = "rust-lld"
+rustflags = ["-C", "linker-flavor=ld.lld", "-C", "link-self-contained=no",
+             "-C", "relocation-model=static", "-C", "link-arg=-nostdlib", "-C", "link-arg=--gc-sections",
+             "-C", "link-arg=-z", "-C", "link-arg=norelro", "-C", "link-arg=--build-id=none",
+             "-C", "force-unwind-tables=no"]
