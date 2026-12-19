@@ -74,6 +74,7 @@ toolchain on the host.
 
 ```sh
 ./build.sh                 # build/flathead.sh, flathead-mini-ARCH, flathead-full-ARCH, SHA256SUMS
+                           # and dist/release/: flathead.sh, one .tar.gz per ELF file, SHA256SUMS
 ./build.sh x86_64          # one architecture
 make test                  # shell-form tests (dash, bash, busybox sh) + ELF tests
 test/elf.sh build/flathead-mini-x86_64     # or -full-; includes an image with no shell
@@ -99,8 +100,10 @@ The version lives in three places, set together by `bump-version.sh`:
 `FH_VERSION` in `posix/flathead.sh` (what `--version` prints), and the stub's
 `Cargo.toml` and `Cargo.lock`. CI (`.github/workflows/build.yml`) builds on a
 push to the `publish` branch (artifact only) or a tag starting with `v`
-(artifact plus a GitHub release with the five files and `SHA256SUMS`). On a
-tag it fails if the version files do not say the tag's version.
+(artifact plus a GitHub release). The release contains exactly five files:
+`flathead.sh` (uncompressed) and one `flathead-{mini,full}-ARCH-VERSION.tar.gz`
+per ELF file, each holding that single executable. `dist/release/SHA256SUMS`
+is produced by the build but not published. On a tag it fails if the version files do not say the tag's version.
 
 ```sh
 # 1. Bump the version everywhere and look at the result

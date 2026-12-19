@@ -14,4 +14,4 @@ test: all
 # Deleting build outputs is left for you to enable (and run) yourself:
 #.PHONY: clean
 clean:
-	rm -rf build stub/out stub/target busybox/out busybox/cache
+	rm -rf build dist stub/out stub/target busybox/out busybox/cache

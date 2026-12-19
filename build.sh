@@ -109,4 +109,19 @@ for a in "$@"; do
 done
 
 (cd build && sha256sum flathead.sh flathead-mini-* flathead-full-* > SHA256SUMS)
+
+# ---- dist/release: flathead.sh as is, and one tar.gz per ELF file, each holding
+# that single file (executable bit kept). SHA256SUMS covers all of it. Archives
+# are deterministic: sorted, fixed owner and mtime (SOURCE_DATE_EPOCH, else the
+# last commit, else now).
+epoch=${SOURCE_DATE_EPOCH:-$(git log -1 --format=%ct 2>/dev/null || date +%s)}
+mkdir -p dist/release
+rm -f dist/release/flathead.sh dist/release/*.tar.gz dist/release/SHA256SUMS
+cp build/flathead.sh dist/release/flathead.sh
+for f in $(for a in "$@"; do echo "flathead-mini-$a flathead-full-$a"; done); do
+  tar --sort=name --owner=0 --group=0 --numeric-owner --mtime="@$epoch" -C build -cf - "$f" |
+    gzip -n -9 > "dist/release/$f-$ver_sh.tar.gz"
+done
+(cd dist/release && sha256sum flathead.sh ./*.tar.gz | sed 's| \./| |' > SHA256SUMS)
+echo "== dist/release ($ver_sh)"; ls -l dist/release | awk 'NR>1 { print "  " $5, $9 }'
 echo "== done"
