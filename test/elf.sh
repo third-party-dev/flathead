@@ -59,6 +59,11 @@ if [ $full = 1 ]; then
   [ "$("$W/l/ls" /)" ] && ok "full: applets without host tools" || bad "full applets"
   "$FH" execute curl --version | grep -q '^curl' && ok "full: embedded curl runs" || bad "curl"
   "$FH" license curl | grep -q . && ok "full: curl license embedded" || bad "curl license"
+  "$FH" execute dropbearmulti dbclient -V 2>&1 | grep -q '^Dropbear' && ok "full: embedded dropbear dbclient runs" || bad "dbclient"
+  "$FH" run dbclient -V 2>&1 | grep -q '^Dropbear' && ok "full: dbclient script (run)" || bad "dbclient script"
+  ln -s ../flathead "$W/l/dbclient"
+  "$W/l/dbclient" -V 2>&1 | grep -q '^Dropbear' && ok "full: dbclient by name" || bad "dbclient by name"
+  "$FH" license dropbearmulti | grep -q 'Matt Johnston' && ok "full: dropbear license embedded" || bad "dropbear license"
 fi
 
 # image without any shell

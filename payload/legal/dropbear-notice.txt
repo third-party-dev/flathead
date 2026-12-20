@@ -1,0 +1,36 @@
+
+================================================================================
+Additional notices for the "dropbearmulti" entry
+(added by the flathead build; not part of the license texts above)
+================================================================================
+
+What this entry is
+  The "dropbearmulti" entry is Dropbear @DB_VER@ built unmodified from the
+  upstream release tarball
+  https://matt.ucc.asn.au/dropbear/releases/dropbear-@DB_VER@.tar.bz2
+  (SHA-256 pinned in dropbear/SOURCE), as a static Linux/@ARCH@ (musl)
+  multi-call binary (MULTI=1 STATIC=1) holding dbclient, dropbear,
+  dropbearkey and scp. It is built without zlib, PAM and utmp/wtmp support
+  (see dropbear/inbuild.sh for the exact configure line). flathead does not
+  modify it or link it into its own code; it is a separate file in the payload
+  run as a separate program. Run it as: flathead execute dropbearmulti dbclient ...
+
+Replacing dropbearmulti
+  It is an ordinary entry; replace it with a build of your own with no other
+  change to this file:
+
+    flathead embed -o NEWFILE dropbearmulti ./your-dropbearmulti
+
+Statically linked C library: musl
+  The binary includes the musl C library, licensed under the MIT license.
+  musl's license and copyright notice follow.
+
+--------------------------------------------------------------------------------
+musl @MUSL_VER@ (COPYRIGHT file)
+--------------------------------------------------------------------------------
+
+@MUSL_COPYRIGHT@
+
+--------------------------------------------------------------------------------
+No warranty; this text is information supplied with the software and is not
+legal advice.

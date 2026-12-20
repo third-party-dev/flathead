@@ -19,7 +19,7 @@ format. Every file that contains a busybox also contains its license
 |---|---|---|---|---|
 | **shell** | `flathead.sh` | `/bin/sh` and ~15 base tools (see below) | none unless you embed one | 26 KB |
 | **mini** (ELF) | `flathead-mini-x86_64`, `flathead-mini-aarch64` | nothing, not even a shell | mini: ash + 15 applets | ~230 KB |
-| **full** (ELF) | `flathead-full-x86_64`, `flathead-full-aarch64` | nothing, not even a shell | full BusyBox, plus curl, `cacert.pem` and the scripts in `payload/scripts/` | ~12 MB |
+| **full** (ELF) | `flathead-full-x86_64`, `flathead-full-aarch64` | nothing, not even a shell | full BusyBox, plus curl, `dropbearmulti` (ssh client), `cacert.pem` and the scripts in `payload/scripts/` | ~12 MB |
 
 `flathead.sh` is architecture independent, so the one file serves x86_64 and
 aarch64 (3 variants x 2 architectures = 5 release files).
@@ -35,7 +35,7 @@ aarch64 (3 variants x 2 architectures = 5 release files).
   ...). Embed what you need, or replace the busybox (below).
 - **full**: the same stub and script with the full-featured BusyBox (default
   applet set, static, ash resolving applets by itself so it works with no host
-  tools), static curl and a CA bundle. This is the "drop it on a bare host and
+  tools), static curl, a static `dropbearmulti` (run `flathead execute dropbearmulti dbclient user@host`; it also holds `dropbear`, `dropbearkey`, `scp`) and a CA bundle. This is the "drop it on a bare host and
   run a deployment script" variant.
 
 Replacing the busybox in any ELF file is an ordinary
@@ -190,9 +190,9 @@ python3 demo/render.py          # demo/flathead.cast -> flathead.gif, flathead.p
 
 ## Licensing
 
-The embedded BusyBox is GPLv2 and curl and the CA bundle have their own terms.
+The embedded BusyBox is GPLv2; curl, dropbear and the CA bundle have their own terms.
 The build attaches their licenses as `NAME.license` entries
-(`flathead license busybox`, `flathead license curl`). If you distribute a
+(`flathead license busybox`, `flathead license curl`, `flathead license dropbearmulti`). If you distribute a
 flathead file you are responsible for the licenses and source offers of
 everything in it, including your own entries (`embed -l`); the attached texts
 are a convenience, not legal advice.

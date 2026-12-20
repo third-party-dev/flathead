@@ -1,0 +1,6 @@
+# Build environment for flathead-dropbear: Alpine (musl) + zig as a C
+# cross compiler (same as busybox/), one x86_64 container builds both architectures.
+# The source tree is bind-mounted at /src by build.sh.
+FROM docker.io/library/alpine:3.22
+RUN apk add --no-cache make bzip2 tar curl zig linux-headers perl bash coreutils binutils gcc musl-dev
+WORKDIR /work

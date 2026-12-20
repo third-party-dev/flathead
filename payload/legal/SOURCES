@@ -3,3 +3,4 @@
 # committed so the build does not depend on downloading them.
 busybox-LICENSE  tbz  busybox-1.38.0/LICENSE  1.38.0  2026-12-16  34f9ea6ff8636f2c9241153b9114eefa9e65674a45318ae1ef95bb5f31c53bb2  https://busybox.net/downloads/busybox-1.38.0.tar.bz2
 musl-COPYRIGHT   tgz  musl-1.2.6/COPYRIGHT  1.2.6  2026-12-16  d585fd3b613c66151fc3249e8ed44f77020cb5e6c1e635a616d3f9f82460512a  https://musl.libc.org/releases/musl-1.2.6.tar.gz
+dropbear-LICENSE  tbz  dropbear-2026.95/LICENSE (+libtomcrypt, libtommath LICENSE)  2026.95  2026-12-20  931b8ed5e8f5493951af656bf0e52164e7cc49a073f8942fabb580472680ad36  https://matt.ucc.asn.au/dropbear/releases/dropbear-2026.95.tar.bz2

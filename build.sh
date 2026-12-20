@@ -7,7 +7,8 @@
 #   flathead.sh             shell form; any architecture; needs /bin/sh + base tools
 #   flathead-mini-ARCH      ELF form with the mini busybox: no host dependencies,
 #                           fewer applets
-#   flathead-full-ARCH      ELF form with the full busybox, curl, cacert.pem and the
+#   flathead-full-ARCH      ELF form with the full busybox, curl, dropbearmulti (ssh client/server),
+#                           cacert.pem and the
 #                           scripts in payload/scripts/
 #   SHA256SUMS
 #
@@ -69,6 +70,7 @@ for a in "$@"; do
   esac
   [ -s "stub/out/flathead-stub-$a" ] || stub/build.sh "$a"
   [ -s "busybox/out/flathead-busybox-$a" ] && [ -s "busybox/out/flathead-busybox-full-$a" ] || busybox/build.sh "$a"
+  [ -s "dropbear/out/flathead-dropbearmulti-$a" ] || dropbear/build.sh "$a"
 
   # -- mini
   mini=build/flathead-mini-$a
@@ -89,9 +91,16 @@ for a in "$@"; do
     sed -e "s/@ARCH@/$a/g" -e "s/@CURL_VER@/$(ver "curl-$a")/g" -e "s/@MUSL_VER@/$musl_ver/g" payload/legal/curl-notice.txt |
       awk -v f=payload/legal/musl-COPYRIGHT '/^@MUSL_COPYRIGHT@$/ { while ((getline l < f) > 0) print l; close(f); next } { print }'
   } > "build/curl-$a.license"
+  # dropbear's license = its upstream license texts + our notice
+  db_ver=$(awk '!/^#/ && NF { print $1; exit }' dropbear/SOURCE)
+  { cat payload/legal/dropbear-LICENSE
+    sed -e "s/@ARCH@/$a/g" -e "s/@DB_VER@/$db_ver/g" -e "s/@MUSL_VER@/$musl_ver/g" payload/legal/dropbear-notice.txt |
+      awk -v f=payload/legal/musl-COPYRIGHT '/^@MUSL_COPYRIGHT@$/ { while ((getline l < f) > 0) print l; close(f); next } { print }'
+  } > "build/dropbear-$a.license"
   $FH embed -b "$full" flathead.sh posix/flathead.sh
   $FH embed -b "$full" -l "build/busybox-full-$a.license" busybox "busybox/out/flathead-busybox-full-$a"
   $FH embed -b "$full" -l "build/curl-$a.license" curl "import/curl-$a"
+  $FH embed -b "$full" -l "build/dropbear-$a.license" dropbearmulti "dropbear/out/flathead-dropbearmulti-$a"
   $FH embed -b "$full" cacert.pem import/cacert.pem
   for s in payload/scripts/*; do
     [ -f "$s" ] || continue

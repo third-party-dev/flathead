@@ -29,7 +29,7 @@ set -f
 # The ELF stub (if any) tells us the real file and the name it was started as.
 FH_SELF_ENV=${FLATHEAD_SELF:-}; FH_ARGV0_ENV=${FLATHEAD_ARGV0:-}
 unset FLATHEAD_SELF FLATHEAD_ARGV0
-FH_VERSION=0.4.0
+FH_VERSION=0.5.0
 FH_NAME=flathead
 
 errf() { printf 'flathead: %s\n' "$*" >&2; }

@@ -10,6 +10,11 @@ name = "curl"
 type = "binary"
 import = "curl-ARCH"
 
+[dropbearmulti]
+name = "dropbearmulti"
+type = "binary"
+import = "dropbear/out/flathead-dropbearmulti-ARCH"
+
 [cacert]
 name = "cacert.pem"
 type = "data"
