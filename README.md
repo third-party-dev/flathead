@@ -35,7 +35,7 @@ aarch64 (3 variants x 2 architectures = 5 release files).
   ...). Embed what you need, or replace the busybox (below).
 - **full**: the same stub and script with the full-featured BusyBox (default
   applet set, static, ash resolving applets by itself so it works with no host
-  tools), static curl, a static `dropbearmulti` (run `flathead execute dropbearmulti dbclient user@host`; it also holds `dropbear`, `dropbearkey`, `scp`) and a CA bundle. This is the "drop it on a bare host and
+  tools), static curl, a static `dropbearmulti` (run `flathead run ssh user@host`, or `ssh` by symlink name; same as `flathead execute dropbearmulti dbclient user@host`; it also holds `dropbear`, `dropbearkey`, `scp`) and a CA bundle. This is the "drop it on a bare host and
   run a deployment script" variant.
 
 Replacing the busybox in any ELF file is an ordinary
